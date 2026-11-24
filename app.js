@@ -87,7 +87,8 @@
     // Sonstiges – wird von „Automatisch füllen“ nie gewählt
     ['Essen gehen', '', true], ['Restessen', '', true], ['Etwas aus TK', '', true], ['Asia-Essen (Nidderau)', 'Asia-Nudeln', true]
   ];
-  function defaultSettings() { return { soupSat: true, soupFrom: 10, soupTo: 4, backupEvery: 30, remindBase: Date.now(), snoozeUntil: 0 }; }
+  function defaultSettings() { return { soupSat: true, soupFrom: 10, soupTo: 4, backupEvery: 30, remindBase: Date.now(), snoozeUntil: 0,
+    vegOn: true, vegDays: [2, 4], vegWords: EP.VEG_DEFAULT.slice() }; }
   function startMeals() {
     return MEALS_START.map(function (r) { return { id: uid(), name: r[0], info: r[1] || '', soup: EP.isSoupName(r[0]), noAuto: !!r[2], seed: false, createdAt: Date.now() }; });
   }
@@ -123,7 +124,7 @@
       var raw = localStorage.getItem(STORE_KEY);
       if (raw) { var s = EP.sanitizeState(JSON.parse(raw)); s.lastBackup = JSON.parse(raw).lastBackup || null; return migrateSeeds(s); }
     } catch (e) { console.error(e); }
-    return { version: 1, meals: startMeals(), plan: {}, notes: {}, lastBackup: null, seedVersion: SEED_VERSION, settings: defaultSettings() };
+    return { version: 1, meals: startMeals(), plan: {}, notes: {}, lastBackup: null, seedVersion: SEED_VERSION, settings: defaultSettings(), lastShared: {}, lastSharedAt: 0 };
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -134,6 +135,8 @@
     save(); renderAll();
     if (msg) snack(msg, snap);
   }
+  function isVeg(m) { return state.settings.vegOn && EP.isVegMeal(m, state.settings.vegWords); }
+  function mealLabel(m) { return (m.soup ? '🥣 ' : '') + (isVeg(m) ? '🥬 ' : '') + m.name; }
   function mealById(id) { for (var i = 0; i < state.meals.length; i++) if (state.meals[i].id === id) return state.meals[i]; return null; }
   function mealName(id) { var m = mealById(id); return m ? m.name : ''; }
 
@@ -216,10 +219,12 @@
   function cell(k, tk) {
     var d = EP.fromKey(k), entry = state.plan[k], note = state.notes[k], hol = EP.holidayName(k);
     var cls = 'cell' + (d.getDay() === 0 || d.getDay() === 6 ? ' weekend' : '') + (k === tk ? ' today' : '') + (k < tk ? ' past' : '');
-    var soupDay = EP.soupRule(k, state.settings) === 'soup';
+    var soupDay = EP.soupRule(k, state.settings) === 'soup', vegDay = EP.vegRule(k, state.settings) === 'veg';
+    var changed = changedSinceShare(k);
     var name = entry ? mealName(entry.mealId) : '';
     var c = el('button', { cls: cls, 'data-key': k, 'aria-label': fmtLong(k) + ': ' + (name || 'nichts geplant') }, [
-      el('div', { cls: 'd' }, [el('span', { cls: 'wd', text: WD[d.getDay()] + (soupDay ? ' 🥣' : '') }), el('span', { text: d.getDate() + '.' + (d.getMonth() + 1) + '.' })]),
+      el('div', { cls: 'd' }, [el('span', { cls: 'wd', text: WD[d.getDay()] + (soupDay ? ' 🥣' : '') + (vegDay ? ' 🥬' : '') }),
+        el('span', { text: (changed ? '🔄 ' : '') + d.getDate() + '.' + (d.getMonth() + 1) + '.' })]),
       el('div', { cls: 'm' + (name ? '' : ' empty'), text: name || '–' }),
       hol ? el('div', { cls: 'hol', text: '★ ' + hol }) : null,
       note ? el('div', { cls: 'note', text: '📝 ' + note }) : null
@@ -392,8 +397,9 @@
     var addBtn = el('button', { cls: 'btn primary' });
     body.appendChild(inp); body.appendChild(addBtn); body.appendChild(scroll);
     body.appendChild(el('button', { cls: 'btn', text: '← Zurück', onclick: function () { openDay(k); } }));
-    var soupFirst = EP.soupRule(k, state.settings) === 'soup';
+    var soupFirst = EP.soupRule(k, state.settings) === 'soup', vegFirst = EP.vegRule(k, state.settings) === 'veg';
     if (soupFirst) body.insertBefore(el('p', { cls: 'muted', text: '🥣 Suppen-Samstag – Suppen stehen oben' }), inp);
+    if (vegFirst) body.insertBefore(el('p', { cls: 'muted', text: '🥬 Gemüse-Tag – Gemüse-Gerichte stehen oben' }), inp);
     function draw() {
       var q = inp.value.trim(), nq = EP.normalize(q);
       list.textContent = '';
@@ -405,12 +411,13 @@
       }).sort(function (a, b) {
         if (!!a.conf.length !== !!b.conf.length) return a.conf.length ? 1 : -1;
         if (soupFirst && !!a.m.soup !== !!b.m.soup) return a.m.soup ? -1 : 1;
+        if (vegFirst && isVeg(a.m) !== isVeg(b.m)) return isVeg(a.m) ? -1 : 1;
         return a.m.name.localeCompare(b.m.name, 'de');
       });
       items.forEach(function (it) {
         var sub = it.conf.length ? 'schon am ' + it.conf.map(fmtShort).join(', ') : (it.last ? 'zuletzt ' + relDays(it.last) : 'noch nie geplant');
         list.appendChild(el('li', { cls: 'pick', onclick: function () { assign(k, it.m.id); } }, [
-          el('div', { cls: 'grow' }, [el('div', { cls: 'name', text: (it.m.soup ? '🥣 ' : '') + it.m.name }),
+          el('div', { cls: 'grow' }, [el('div', { cls: 'name', text: mealLabel(it.m) }),
             it.m.info ? el('div', { cls: 'sub', text: '📖 ' + it.m.info }) : null,
             el('div', { cls: 'sub' + (it.conf.length ? ' warn' : ''), text: sub })])
         ]));
@@ -470,7 +477,7 @@
       var sub = [next ? 'geplant ' + fmtShort(next) : null, last ? 'zuletzt ' + relDays(last) : null, m.noAuto ? 'nicht bei Automatik' : null]
         .filter(Boolean).join(' · ') || 'noch nie geplant';
       list.appendChild(el('li', {}, [
-        el('div', { cls: 'grow' }, [el('div', { cls: 'name', text: (m.soup ? '🥣 ' : '') + m.name }),
+        el('div', { cls: 'grow' }, [el('div', { cls: 'name', text: mealLabel(m) }),
           m.info ? el('div', { cls: 'sub', text: '📖 ' + m.info }) : null, el('div', { cls: 'sub', text: sub })]),
         el('button', { cls: 'ico', 'aria-label': 'Automatik an/aus', text: m.noAuto ? '🚫' : '🎲', onclick: function () {
           m.noAuto = !m.noAuto; save(); renderMeals(); snack(m.noAuto ? 'Wird nicht mehr automatisch gewählt' : 'Wird wieder automatisch gewählt'); } }),
@@ -544,6 +551,81 @@
     if (res.fallback.length && !res.empty.length) alertBox('Für ' + res.fallback.map(fmtShort).join(', ') + ' war keine passende Suppe frei – dort steht ein anderes Gericht.\nTipp: Bei Gerichten unter „Gerichte“ → ✏️ „Suppe“ markieren.');
     if (res.empty.length) alertBox(res.empty.length + ' Tag(e) blieben leer: Es gibt nicht genug Gerichte, ohne dass sich innerhalb von 2 Wochen etwas wiederholt.\nBitte mehr Gerichte anlegen oder bei manchen 🚫 wieder auf 🎲 stellen.');
   });
+  // ---------- Per WhatsApp teilen (mit markierten Änderungen) ----------
+  function shareKeys() {
+    var tk = todayKey(), keys = windowKeys(), fut = keys.filter(function (k) { return k >= tk; });
+    return fut.length ? fut : keys;
+  }
+  function shareRows(keys) {
+    return EP.shareDiff(state.lastShared, keys.map(function (k) {
+      return { key: k, m: state.plan[k] ? mealName(state.plan[k].mealId) : '', n: state.notes[k] || '' };
+    }));
+  }
+  function changedSinceShare(k) {
+    var last = state.lastShared[k]; if (!last || k < todayKey()) return false;
+    return last.m !== (state.plan[k] ? mealName(state.plan[k].mealId) : '') || last.n !== (state.notes[k] || '');
+  }
+  function dayLine(r) {
+    var hol = EP.holidayName(r.key), line = fmtShort(r.key) + (hol ? ' ★ ' + hol : '') + ': ';
+    if (r.changedMeal) line += '🔄 ' + (r.m || '– (gestrichen)') + (r.prev ? '  (statt ' + r.prev + ')' : '');
+    else line += r.m || '–';
+    if (r.n) line += '\n      📝 ' + (r.changedNote ? '🔄 ' : '') + r.n.replace(/\s*\n\s*/g, ' · ');
+    else if (r.changedNote) line += '\n      📝 🔄 (Notiz entfernt)';
+    return line;
+  }
+  function buildShareText(rows, onlyChanges) {
+    var a = rows[0].key, b = rows[rows.length - 1].key, n = rows.filter(function (r) { return r.changed; }).length;
+    var head = '*🍽️ Essensplan ' + fmtShort(a).slice(3) + ' – ' + fmtShort(b).slice(3) + '*';
+    if (onlyChanges) {
+      return '*🔄 Änderungen im Essensplan*\n\n' + rows.filter(function (r) { return r.changed; }).map(dayLine).join('\n');
+    }
+    var out = [head + (n ? '\n🔄 = geändert seit der letzten Nachricht (' + n + ')' : ''), ''], prevWeek = null;
+    rows.forEach(function (r) {
+      var wk = EP.toKey(EP.mondayOf(EP.fromKey(r.key)));
+      if (prevWeek && wk !== prevWeek) out.push('');
+      prevWeek = wk; out.push(dayLine(r));
+    });
+    return out.join('\n');
+  }
+  function markShared(rows) {
+    var cutoff = EP.toKey(EP.addDays(new Date(), -30)), ls = {};
+    Object.keys(state.lastShared).forEach(function (k) { if (k >= cutoff) ls[k] = state.lastShared[k]; });
+    rows.forEach(function (r) { ls[r.key] = { m: r.m, n: r.n }; });
+    state.lastShared = ls; state.lastSharedAt = Date.now(); save(); renderAll();
+  }
+  async function sendText(text, rows) {
+    if (navigator.share) {
+      try { await navigator.share({ text: text }); markShared(rows); snack('Geteilt'); }
+      catch (e) { if (e && e.name !== 'AbortError') alertBox('Teilen hat nicht geklappt: ' + e.message); }
+      return;
+    }
+    // Ersatz (z. B. am PC): WhatsApp-Link öffnen und Text kopieren
+    try { if (navigator.clipboard) await navigator.clipboard.writeText(text); } catch (e) { /* egal */ }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    markShared(rows); snack('Text auch in die Zwischenablage kopiert');
+  }
+  function updateShareBtn() {
+    var n = shareRows(shareKeys()).filter(function (r) { return r.changed; }).length;
+    $('shareBtn').textContent = n ? '📤 Per WhatsApp teilen · ' + n + ' geändert' : '📤 Per WhatsApp teilen';
+    $('shareBtn').classList.toggle('primary', n > 0);
+  }
+  $('shareBtn').addEventListener('click', function () {
+    var rows = shareRows(shareKeys()), changed = rows.filter(function (r) { return r.changed; });
+    var body = $('sheetBody'); body.textContent = '';
+    body.appendChild(el('h3', { text: '📤 Plan teilen' }));
+    body.appendChild(el('p', { cls: 'muted', text: state.lastSharedAt
+      ? 'Zuletzt geteilt: ' + new Date(state.lastSharedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + (changed.length ? changed.length + ' Tag(e) seitdem geändert (🔄)' : 'seitdem nichts geändert')
+      : 'Noch nie geteilt. Ab dem nächsten Mal werden Änderungen mit 🔄 markiert.' }));
+    var pre = el('pre', { cls: 'sharepreview', text: buildShareText(rows, false) });
+    body.appendChild(pre);
+    body.appendChild(el('button', { cls: 'btn primary', text: '📤 Ganzen Plan teilen' + (changed.length ? ' (Änderungen markiert)' : ''),
+      onclick: function () { $('sheet').close(); sendText(buildShareText(rows, false), rows); } }));
+    if (changed.length) body.appendChild(el('button', { cls: 'btn', text: '🔄 Nur die ' + changed.length + ' Änderung(en) teilen',
+      onclick: function () { $('sheet').close(); sendText(buildShareText(rows, true), rows); } }));
+    body.appendChild(el('button', { cls: 'btn', text: 'Abbrechen', onclick: function () { $('sheet').close(); } }));
+    $('sheet').showModal();
+  });
+
   $('clearBtn').addEventListener('click', async function () {
     var tk = todayKey(), keys = windowKeys().filter(function (k) { return k >= tk && state.plan[k]; });
     if (!keys.length) { snack('Nichts zu leeren'); return; }
@@ -593,7 +675,45 @@
     });
     $('soupToggle').addEventListener('click', function () { state.settings.soupSat = !state.settings.soupSat; save(); renderAll(); });
   })();
+  (function initVegSettings() {
+    $('vegToggle').addEventListener('click', function () { state.settings.vegOn = !state.settings.vegOn; save(); renderAll(); });
+    ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].forEach(function (n, i) {
+      var wd = (i + 1) % 7;
+      $('vegDays').appendChild(el('button', { cls: 'daychip', 'data-wd': String(wd), type: 'button', text: n, onclick: function () {
+        var d = state.settings.vegDays, j = d.indexOf(wd);
+        if (j >= 0) d.splice(j, 1); else d.push(wd);
+        save(); renderAll();
+      } }));
+    });
+    function addWord() {
+      var w = $('vegWordInput').value.replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!w) return;
+      var words = state.settings.vegWords;
+      if (words.some(function (x) { return EP.normalize(x) === EP.normalize(w); })) { snack('„' + w + '“ steht schon in der Liste'); return; }
+      if (words.length >= 40) { alertBox('Maximal 40 Einträge.'); return; }
+      words.push(w); $('vegWordInput').value = ''; save(); renderAll(); snack('„' + w + '“ hinzugefügt');
+    }
+    $('vegWordAdd').addEventListener('click', addWord);
+    $('vegWordInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') addWord(); });
+  })();
+  function renderVegSettings() {
+    var st = state.settings;
+    $('vegToggle').textContent = st.vegOn ? '🥬 Gemüse-Tage: AN' : '🥬 Gemüse-Tage: aus';
+    $('vegToggle').classList.toggle('on', st.vegOn);
+    $('vegBody').style.display = st.vegOn ? '' : 'none';
+    document.querySelectorAll('#vegDays .daychip').forEach(function (b) { b.classList.toggle('on', st.vegDays.indexOf(+b.getAttribute('data-wd')) >= 0); });
+    var box = $('vegWords'); box.textContent = '';
+    st.vegWords.forEach(function (w, i) {
+      box.appendChild(el('button', { cls: 'chip', type: 'button', 'aria-label': w + ' entfernen', text: w + '  ✕', onclick: async function () {
+        var ok = await ask('„' + w + '“ aus der Gemüse-Liste entfernen?', [{ label: 'Entfernen', value: true, cls: 'danger' }, { label: 'Abbrechen', value: false }]);
+        if (ok) { st.vegWords.splice(i, 1); save(); renderAll(); }
+      } }));
+    });
+    var veg = state.meals.filter(function (m) { return !m.noAuto && EP.isVegMeal(m, st.vegWords); });
+    $('vegCount').textContent = veg.length + ' passende Gerichte: ' + (veg.map(function (m) { return m.name; }).join(', ') || '–');
+  }
   function renderSettings() {
+    renderVegSettings();
     var st = state.settings;
     $('soupToggle').textContent = st.soupSat ? '🥣 Suppen-Samstage: AN' : '🥣 Suppen-Samstage: aus';
     $('soupToggle').classList.toggle('on', st.soupSat);
@@ -662,7 +782,7 @@
     var ok = await ask('Wirklich ALLES löschen?\nGerichte, Plan und Notizen sind danach weg (außer du hast eine Sicherung).', [
       { label: 'Ja, alles löschen', value: true, cls: 'danger' }, { label: 'Abbrechen', value: false }]);
     if (!ok) return;
-    var snap = snapshot(); state = { version: 1, meals: [], plan: {}, notes: {}, lastBackup: null, seedVersion: SEED_VERSION, settings: state.settings }; commit('Alles gelöscht', snap);
+    var snap = snapshot(); state = { version: 1, meals: [], plan: {}, notes: {}, lastBackup: null, seedVersion: SEED_VERSION, settings: state.settings, lastShared: {}, lastSharedAt: 0 }; commit('Alles gelöscht', snap);
   });
 
   // ---------- Navigation ----------
@@ -672,8 +792,8 @@
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { showView(t.getAttribute('data-view')); }); });
-  $('prevWeek').addEventListener('click', function () { weekOffset--; renderGrid(); });
-  $('nextWeek').addEventListener('click', function () { weekOffset++; renderGrid(); });
+  $('prevWeek').addEventListener('click', function () { weekOffset--; renderGrid(); updateShareBtn(); });
+  $('nextWeek').addEventListener('click', function () { weekOffset++; renderGrid(); updateShareBtn(); });
   $('todayBtn').addEventListener('click', function () { openCalendar(); });
 
   // ---------- Jahreskalender (Tippen auf die Überschrift) ----------
@@ -681,7 +801,7 @@
   function jumpTo(k) {
     weekOffset = Math.round(EP.diffDays(EP.mondayOf(new Date()), EP.mondayOf(EP.fromKey(k))) / 7);
     if ($('cal').open) $('cal').close();
-    showView('plan'); renderGrid();
+    showView('plan'); renderGrid(); updateShareBtn();
     var c = document.querySelector('.cell[data-key="' + k + '"]');
     if (c) { c.classList.add('flash'); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(function () { c.classList.remove('flash'); }, 1800); }
   }
@@ -730,7 +850,7 @@
   // Tippen auf den Hintergrund schließt den Tagesdialog
   $('sheet').addEventListener('click', function (e) { if (e.target === this) this.close(); });
 
-  function renderAll() { renderGrid(); renderMeals(); renderNotes(); renderMore(); }
+  function renderAll() { renderGrid(); renderMeals(); renderNotes(); renderMore(); updateShareBtn(); }
 
   // Tageswechsel (App bleibt im Hintergrund offen)
   var lastDay = todayKey();

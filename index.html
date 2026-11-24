@@ -28,6 +28,7 @@
       <button class="btn primary" id="autoBtn">🎲 Automatisch füllen</button>
       <button class="btn" id="clearBtn">🧹 Leeren</button>
     </div>
+    <button class="btn" id="shareBtn">📤 Per WhatsApp teilen</button>
     <p class="hint">Tippen = bearbeiten · Gedrückt halten &amp; ziehen = verschieben (roter Strich = Einfügestelle)</p>
   </section>
 
@@ -67,6 +68,21 @@
       <p class="muted" id="soupCount"></p>
     </div>
     <div class="card">
+      <button class="btn toggle" id="vegToggle"></button>
+      <div id="vegBody">
+        <p class="muted">Gerichte mit diesen Zutaten setzt „Automatisch füllen“ nur an den gewählten Tagen (dort etwa jedes zweite Mal, sonst normale Gerichte). Gilt das ganze Jahr. Von Hand geht alles.</p>
+        <label class="lbl">An diesen Tagen</label>
+        <div class="daychips" id="vegDays"></div>
+        <label class="lbl" for="vegWordInput">Zutaten (antippen zum Entfernen)</label>
+        <div class="wordchips" id="vegWords"></div>
+        <div class="row">
+          <input id="vegWordInput" type="text" maxlength="30" placeholder="z. B. Grünkohl" enterkeyhint="done">
+          <button class="btn primary small" id="vegWordAdd" aria-label="Zutat hinzufügen">＋</button>
+        </div>
+        <p class="muted" id="vegCount"></p>
+      </div>
+    </div>
+    <div class="card">
       <p><strong>Wo sind die Daten?</strong> Nur auf diesem Handy, im Speicher der App. Nichts geht ins Internet.</p>
       <p class="muted" id="persistInfo"></p>
       <p class="muted" id="lastBackup"></p>
@@ -85,7 +101,7 @@
       <button class="btn" id="removeSeeds">Beispielgerichte entfernen</button>
       <button class="btn danger" id="resetAll">Alles löschen</button>
     </div>
-    <p class="muted center">Essensplan v1.3</p>
+    <p class="muted center">Essensplan v1.4</p>
   </section>
 </main>
 

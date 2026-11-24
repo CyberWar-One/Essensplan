@@ -160,3 +160,14 @@ i.dm, i.dn { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
 i.dm { background: var(--brand); } i.dn { background: var(--today); }
 .cell.flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 4px var(--today); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+/* Teilen */
+#shareBtn { margin-top: 8px; }
+.sharepreview { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: .85rem; line-height: 1.45;
+  background: var(--bg); border: 2px solid var(--line); border-radius: 12px; padding: 10px; max-height: 40vh; overflow-y: auto; margin: 8px 0; }
+
+/* Gemüse-Tage */
+.daychips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.daychip { min-height: 52px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); font-weight: 700; }
+.daychip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.wordchips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }

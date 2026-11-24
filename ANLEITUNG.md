@@ -39,6 +39,11 @@ und es ist keine Freigabe für „unbekannte Quellen“ nötig.
   Vergangene Tage werden nicht verändert.
 - **🎲 Automatisch füllen:** nur leere Tage oder alle ab heute. Kein Gericht wiederholt sich innerhalb von 14 Tagen;
   lange nicht gegessene Gerichte kommen bevorzugt dran.
+- **🥬 Gemüse-Tage:** Gerichte mit Wirsing, Rosenkohl, Kürbis oder Süßkartoffeln setzt die Automatik nur dienstags und
+  donnerstags (dort etwa jedes zweite Mal, sonst normale Gerichte). Ganzjährig. Tage und Zutaten-Liste unter ⚙️ Mehr änderbar.
+- **📤 Per WhatsApp teilen:** Knopf unter dem Plan. Schickt die Tage ab heute bis zum Ende der angezeigten 2 Wochen (mit Notizen)
+  z. B. in die Familiengruppe. Was seit dem letzten Teilen geändert wurde, ist in der Nachricht mit 🔄 markiert, inkl. „statt …“.
+  Wahlweise nur die Änderungen schicken. In der App zeigt 🔄 an der Kachel und „· 3 geändert“ am Knopf, was noch nicht geteilt ist.
 - **🥣 Suppen-Samstage:** In der Suppenzeit (Standard Oktober–April, unter ⚙️ Mehr einstellbar) setzt die Automatik
   samstags nur Suppen und an den anderen Tagen keine. Im Raster steht dann 🥣 neben „Sa“. Von Hand geht alles.
   Ob ein Gericht als Suppe zählt, lässt sich unter Gerichte → ✏️ umschalten.
