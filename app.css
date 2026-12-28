@@ -171,3 +171,10 @@ i.dm { background: var(--brand); } i.dn { background: var(--today); }
 .daychip { min-height: 52px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); font-weight: 700; }
 .daychip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
 .wordchips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+
+/* Zeitraum */
+#rangeBtn { margin-top: 12px; }
+#rangeBtn + .actions { margin-top: 2px; }
+.sheet .grid2 > * { min-width: 0; }
+.sheet .lbl input { margin-top: 6px; padding: 14px 6px; min-width: 0; font-size: .95rem; }
+.btn:disabled { opacity: .4; }

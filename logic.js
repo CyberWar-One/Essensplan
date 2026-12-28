@@ -223,6 +223,26 @@
     return p;
   }
 
+  // ---------- Planungszeitraum ----------
+  var RANGE_MAX = 28;
+  function isDateKey(k) { return typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && toKey(fromKey(k)) === k; }
+  /** Gültiger eigener Zeitraum {from, days} oder null (= Standard: 2 Wochen ab Montag). */
+  function cleanRange(r) {
+    if (!r || typeof r !== 'object' || !isDateKey(r.from)) return null;
+    var n = Math.floor(+r.days);
+    return n >= 1 && n <= RANGE_MAX ? { from: r.from, days: n } : null;
+  }
+  /**
+   * Startdatum + Länge des aktuellen Fensters. Ein eigener Zeitraum bleibt stehen, bis sein letzter Tag vorbei ist,
+   * danach rückt er wochenweise weiter (gleicher Wochentag, gleiche Länge).
+   */
+  function currentRange(range, today) {
+    if (!range) return { from: toKey(mondayOf(today)), days: 14 };
+    var from = fromKey(range.from), over = diffDays(addDays(from, range.days - 1), today);
+    if (over > 0) from = addDays(from, Math.ceil(over / 7) * 7);
+    return { from: toKey(from), days: range.days };
+  }
+
   // ---------- Sicherungs-Erinnerung ----------
   /** Ist eine Sicherung fällig? every = Tage (0 = aus). Basis: letzte Sicherung, sonst Zeitpunkt der Einrichtung. */
   function backupDue(settings, lastBackup, now) {
@@ -263,6 +283,7 @@
       backupEvery: [0, 7, 14, 30].indexOf(+st.backupEvery) >= 0 ? +st.backupEvery : 30,
       remindBase: +st.remindBase > 0 ? +st.remindBase : Date.now(),
       snoozeUntil: +st.snoozeUntil > 0 ? +st.snoozeUntil : 0,
+      range: cleanRange(st.range),
       vegOn: st.vegOn !== false,
       vegDays: Array.isArray(st.vegDays) ? st.vegDays.map(Number).filter(function (d, i, a) { return d >= 0 && d <= 6 && d % 1 === 0 && a.indexOf(d) === i; }) : [2, 4],
       vegWords: Array.isArray(st.vegWords) ? st.vegWords.filter(function (w) { return typeof w === 'string' && w.trim(); })
@@ -287,6 +308,7 @@
     normalize: normalize, tokens: tokens, similarity: similarity, findSimilar: findSimilar, isSameName: isSameName,
     conflicts: conflicts, lastEatenBefore: lastEatenBefore, autoFill: autoFill, swapDays: swapDays, insertMove: insertMove,
     isSoupName: isSoupName, backupDue: backupDue, isVegMeal: isVegMeal, vegRule: vegRule, VEG_DEFAULT: VEG_DEFAULT, shareDiff: shareDiff, inSeason: inSeason, soupRule: soupRule,
+    RANGE_MAX: RANGE_MAX, isDateKey: isDateKey, currentRange: currentRange,
     sanitizeState: sanitizeState, NO_REPEAT_DAYS: NO_REPEAT_DAYS
   };
 })(typeof window !== 'undefined' ? window : globalThis);

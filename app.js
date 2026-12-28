@@ -88,7 +88,7 @@
     ['Essen gehen', '', true], ['Restessen', '', true], ['Etwas aus TK', '', true], ['Asia-Essen (Nidderau)', 'Asia-Nudeln', true]
   ];
   function defaultSettings() { return { soupSat: true, soupFrom: 10, soupTo: 4, backupEvery: 30, remindBase: Date.now(), snoozeUntil: 0,
-    vegOn: true, vegDays: [2, 4], vegWords: EP.VEG_DEFAULT.slice() }; }
+    range: null, vegOn: true, vegDays: [2, 4], vegWords: EP.VEG_DEFAULT.slice() }; }
   function startMeals() {
     return MEALS_START.map(function (r) { return { id: uid(), name: r[0], info: r[1] || '', soup: EP.isSoupName(r[0]), noAuto: !!r[2], seed: false, createdAt: Date.now() }; });
   }
@@ -111,7 +111,7 @@
 
   // ---------- Zustand ----------
   var state = load();
-  var weekOffset = 0;
+  var dayOffset = 0;            // Blättern, in Tagen ab dem aktuellen Zeitraum
   var undoSnap = null, undoTimer = null;
   var showPast = false;
 
@@ -154,8 +154,11 @@
     return e;
   }
   function todayKey() { return EP.toKey(new Date()); }
-  function windowStart() { return EP.addDays(EP.mondayOf(new Date()), weekOffset * 7); }
-  function windowKeys() { var s = windowStart(), out = []; for (var i = 0; i < 14; i++) out.push(EP.toKey(EP.addDays(s, i))); return out; }
+  function windowKeys() {
+    var r = EP.currentRange(state.settings.range, new Date()), s = EP.addDays(EP.fromKey(r.from), dayOffset), out = [];
+    for (var i = 0; i < r.days; i++) out.push(EP.toKey(EP.addDays(s, i)));
+    return out;
+  }
   function fmtShort(k) { var d = EP.fromKey(k); return WD[d.getDay()] + ' ' + d.getDate() + '.' + (d.getMonth() + 1) + '.'; }
   function fmtLong(k) { var d = EP.fromKey(k); return WD_LONG[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
   function relDays(k) {
@@ -200,14 +203,22 @@
   function renderGrid() {
     var keys = windowKeys(), g = $('grid'), tk = todayKey();
     g.textContent = '';
-    var w1 = keys[0], w1e = keys[6], w2 = keys[7], w2e = keys[13];
-    g.appendChild(el('div', { cls: 'colhead', text: weekLabel(w1, w1e) }));
-    g.appendChild(el('div', { cls: 'colhead', text: weekLabel(w2, w2e) }));
-    for (var r = 0; r < 7; r++) { g.appendChild(cell(keys[r], tk)); g.appendChild(cell(keys[r + 7], tk)); }
-    var s = EP.fromKey(keys[0]), e = EP.fromKey(keys[13]);
+    // Links die erste, rechts die zweite Hälfte – jeweils von oben nach unten (Standard: Woche 1 | Woche 2)
+    var custom = !!state.settings.range, last = keys.length - 1, rows = Math.ceil(keys.length / 2);
+    function head(a, b) {
+      return el('div', { cls: 'colhead', text: a > last ? '' : custom ? (a === b ? fmtShort(keys[a]) : fmtShort(keys[a]) + ' – ' + fmtShort(keys[b])) : weekLabel(keys[a]) });
+    }
+    g.appendChild(head(0, rows - 1)); g.appendChild(head(rows, last));
+    for (var r = 0; r < rows; r++) {
+      g.appendChild(cell(keys[r], tk));
+      g.appendChild(r + rows <= last ? cell(keys[r + rows], tk) : el('div'));
+    }
+    var s = EP.fromKey(keys[0]), e = EP.fromKey(keys[last]);
+    $('rangeBtn').textContent = custom ? '📆 ' + fmtShort(keys[0]) + ' – ' + fmtShort(keys[last]) + ' · ' + daysText(keys.length) : '📆 Zeitraum: 2 Wochen';
     $('rangeLabel').textContent = s.getDate() + '.' + (s.getMonth() + 1) + '. – ' + e.getDate() + '.' + (e.getMonth() + 1) + '.' + e.getFullYear() + ' 📅';
   }
-  function weekLabel(a, b) {
+  function daysText(n) { return n === 1 ? '1 Tag' : n + ' Tage'; }
+  function weekLabel(a) {
     var cur = EP.toKey(EP.mondayOf(new Date())), lbl = a === cur ? 'Diese Woche' : (a === EP.toKey(EP.addDays(EP.fromKey(cur), 7)) ? 'Nächste Woche' : 'KW ' + isoWeek(EP.fromKey(a)));
     return lbl;
   }
@@ -533,12 +544,56 @@
     commit('Gelöscht', snap);
   }
 
+  // ---------- Planungszeitraum einstellen ----------
+  function setRange(range) {
+    var snap = snapshot();
+    state.settings.range = range; dayOffset = 0; $('sheet').close(); window.scrollTo(0, 0);
+    commit(range ? 'Zeitraum: ' + daysText(range.days) + ' ab ' + fmtShort(range.from) : 'Zeitraum: 2 Wochen ab Montag', snap);
+  }
+  $('rangeBtn').addEventListener('click', function () {
+    var body = $('sheetBody'), win = windowKeys(), today = new Date();
+    body.textContent = '';
+    var from = el('input', { id: 'rangeFrom', type: 'date' }), to = el('input', { id: 'rangeTo', type: 'date' });
+    var info = el('p', { cls: 'muted', id: 'rangeInfo' });
+    var ok = el('button', { cls: 'btn primary', id: 'rangeOk', text: '✓ Übernehmen', onclick: function () {
+      var n = count(); if (n >= 1 && n <= EP.RANGE_MAX) setRange({ from: from.value, days: n });
+    } });
+    function count() { return EP.isDateKey(from.value) && EP.isDateKey(to.value) ? EP.diffDays(EP.fromKey(from.value), EP.fromKey(to.value)) + 1 : NaN; }
+    function check() {
+      var n = count(), good = n >= 1 && n <= EP.RANGE_MAX;
+      ok.disabled = !good;
+      info.textContent = good ? fmtLong(from.value) + ' bis ' + fmtLong(to.value) + ' = ' + daysText(n)
+        : isNaN(n) ? 'Bitte beide Daten wählen.' : n < 1 ? '⚠️ „Bis“ liegt vor „Von“.' : '⚠️ Höchstens ' + EP.RANGE_MAX + ' Tage möglich.';
+    }
+    function preset(text, start, days) {
+      return el('button', { cls: 'btn', type: 'button', text: text, onclick: function () {
+        from.value = EP.toKey(start); to.value = EP.toKey(EP.addDays(start, days - 1)); check();
+      } });
+    }
+    from.value = win[0]; to.value = win[win.length - 1];
+    from.addEventListener('input', check); to.addEventListener('input', check);
+    body.appendChild(el('h3', { text: '📆 Zeitraum einstellen' }));
+    body.appendChild(el('div', { cls: 'grid2' }, [
+      el('label', { cls: 'lbl', for: 'rangeFrom' }, ['Von', from]), el('label', { cls: 'lbl', for: 'rangeTo' }, ['Bis', to])
+    ]));
+    body.appendChild(info); body.appendChild(ok);
+    body.appendChild(el('p', { cls: 'lbl', text: 'Schnellauswahl' }));
+    var friday = EP.addDays(today, (5 - today.getDay() + 7) % 7);
+    body.appendChild(el('div', { cls: 'grid2' }, [
+      preset('Fr bis übernächsten Mo (11 Tage)', friday, 11), preset('7 Tage ab heute', today, 7), preset('10 Tage ab heute', today, 10),
+      el('button', { cls: 'btn', type: 'button', id: 'rangeStd', text: '↺ Standard: 2 Wochen', onclick: function () { setRange(null); } })
+    ]));
+    body.appendChild(el('p', { cls: 'muted', text: 'Gilt für Ansicht, „Automatisch füllen“, „Leeren“ und Teilen. Geplante Essen außerhalb bleiben erhalten. Ist der Zeitraum vorbei, rückt er von selbst wochenweise weiter.' }));
+    body.appendChild(el('button', { cls: 'btn', text: 'Abbrechen', onclick: function () { $('sheet').close(); } }));
+    check(); $('sheet').showModal();
+  });
+
   // ---------- Automatisch füllen / Leeren ----------
   $('autoBtn').addEventListener('click', async function () {
     var tk = todayKey(), keys = windowKeys().filter(function (k) { return k >= tk; });
     if (!keys.length) { alertBox('Diese Tage liegen alle in der Vergangenheit.'); return; }
     var emptyKeys = keys.filter(function (k) { return !state.plan[k]; });
-    var choice = await ask('Welche Tage sollen automatisch gefüllt werden?\n(Vergangene Tage bleiben unverändert.)', [
+    var choice = await ask('Welche Tage sollen automatisch gefüllt werden?\nZeitraum: ' + fmtShort(keys[0]) + ' – ' + fmtShort(keys[keys.length - 1]) + '\n(Vergangene Tage bleiben unverändert.)', [
       { label: 'Nur leere Tage (' + emptyKeys.length + ')', value: 'empty', cls: 'primary' },
       { label: 'Alle Tage neu (' + keys.length + ')', value: 'all' },
       { label: 'Abbrechen', value: null }]);
@@ -792,14 +847,16 @@
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('.tab').forEach(function (t) { t.addEventListener('click', function () { showView(t.getAttribute('data-view')); }); });
-  $('prevWeek').addEventListener('click', function () { weekOffset--; renderGrid(); updateShareBtn(); });
-  $('nextWeek').addEventListener('click', function () { weekOffset++; renderGrid(); updateShareBtn(); });
+  $('prevWeek').addEventListener('click', function () { dayOffset -= 7; renderGrid(); updateShareBtn(); });
+  $('nextWeek').addEventListener('click', function () { dayOffset += 7; renderGrid(); updateShareBtn(); });
   $('todayBtn').addEventListener('click', function () { openCalendar(); });
 
   // ---------- Jahreskalender (Tippen auf die Überschrift) ----------
   var calYear = new Date().getFullYear();
   function jumpTo(k) {
-    weekOffset = Math.round(EP.diffDays(EP.mondayOf(new Date()), EP.mondayOf(EP.fromKey(k))) / 7);
+    // Wochenweise springen; bei eigenem Zeitraum möglichst den eingestellten zeigen, sonst notfalls direkt am Tag beginnen
+    var r = EP.currentRange(state.settings.range, new Date()), n = EP.diffDays(EP.fromKey(r.from), EP.fromKey(k)), off = Math.floor(n / 7) * 7;
+    dayOffset = state.settings.range && n >= 0 && n < r.days ? 0 : (n - off < r.days ? off : n);
     if ($('cal').open) $('cal').close();
     showView('plan'); renderGrid(); updateShareBtn();
     var c = document.querySelector('.cell[data-key="' + k + '"]');
